@@ -22,7 +22,7 @@
 | markdown 产物 | `<out>/<stem>/<method>/<stem>.md` + `images/` | 单个自包含 `.md`（图片内联 base64）；`--format zip` 才有 `images/` |
 | HTTP API | `/file_parse`、`/tasks` | V1：`/v1/tasks`（4.1）；4.0 为 `/v1/uploads` + `/v1/parse/jobs` |
 
-### 4.0 → 4.1 的关键变化（4.1.3 实测）
+### 4.0 → 4.1 的关键变化（4.0.12 → 4.1.3 实测，4.1.7 沿用）
 
 | 维度 | 4.0.12 | 4.1.3 |
 |---|---|---|
@@ -37,13 +37,13 @@
 
 ## 二、当前部署环境
 
-两侧当前均为 **4.1.3**（2026-10-31 由 4.0.12 升级）；3.x 与 4.0.10 环境都以改名方式保留，可随时回滚。
+两侧当前均为 **4.1.7**（2026-11-05 由 4.1.3 升级）；3.x 与 4.0.10 环境都以改名方式保留，可随时回滚。
 
 ### Windows
 
 - 安装位置：`D:\MinerU`
 - 虚拟环境：`D:\MinerU\.venv`（Python 3.12.10）
-- MinerU：`4.1.3`（`mineru[full]`），`lmdeploy 0.18.0`，`docvortex 0.6.9`
+- MinerU：`4.1.7`（`mineru[full]`），`lmdeploy 0.18.0`，`docvortex 0.6.14`
 - torch：`2.12.1+cu126`（CUDA 12.6；Windows VLM 仍走 LMDeploy 0.18 + CUDA 12，升级时 torch 保持不动）
 - 配置：`D:\MinerU\config.yaml`
 - 包装脚本：`mineru.bat`（文档库）、**`mineru-kit.bat`（解析，技能使用）**
@@ -55,12 +55,38 @@
 
 - 安装位置：`/home/wsl1/MinerU`
 - 虚拟环境：`/home/wsl1/MinerU/.venv`（Python 3.12.14，uv 管理）
-- MinerU：`4.1.3`（`mineru[torch]`），`docvortex 0.6.9`，VLM 引擎 **llama.cpp**（`mineru-llama-cpp 0.2.0`）
-- torch：`2.15.0+cu132`（4.1.3 升级时 uv 顺带升级，仍满足 `torch<3`；`torch.cuda.is_available()=True`）
+- MinerU：`4.1.7`（`mineru[torch]`），`docvortex 0.6.14`，VLM 引擎 **llama.cpp**（`mineru-llama-cpp 0.2.0`）
+- torch：`2.15.0+cu132`（4.1.3 升级时 uv 顺带升级，4.1.7 未再变动，仍满足 `torch<3`；`torch.cuda.is_available()=True`）
 - 配置：`/home/wsl1/MinerU/config.yaml`
 - 包装脚本：`mineru.sh`（文档库）、**`mineru-kit.sh`（解析）**
 - 模型：`/home/wsl1/MinerU/models`（`MinerU-4_models_torch` + `MinerU2.5-Pro-2605-1.2B-GGUF`，共约 2.0 GB）
 - GPU 直通：`/dev/dxg` + nvidia-smi 可见 RTX 4060
+
+### 4.1.3 → 4.1.7 升级记录（2026-11-05）
+
+| 平台 | 升级命令（国内源） | 结果 |
+|---|---|---|
+| Windows | `uv pip install --python D:\MinerU\.venv\Scripts\python.exe --upgrade "mineru[full]==4.1.7" --index-url https://mirrors.cloud.tencent.com/pypi/simple --extra-index-url https://mirror.sjtu.edu.cn/pytorch-wheels/cu126` | 解析 166 包，装 / 卸各 16 包，约 80 s |
+| WSL | `uv pip install --python ~/MinerU/.venv/bin/python --upgrade "mineru[torch]==4.1.7" --default-index https://mirrors.cloud.tencent.com/pypi/simple` | 解析 144 包，装 / 卸各 16 包，数秒完成 |
+
+- 关键依赖变化：`mineru 4.1.3 → 4.1.7`、`docvortex 0.6.9 → 0.6.14`、`ray 2.59.0 → 2.60.0`（Windows）、
+  `pandas 3.1.0 → 3.1.1`、`pydantic 2.14.2 → 2.14.3`、`pydantic-core 2.50.2 → 2.50.4`、
+  `platformdirs 4.14.0 → 4.14.5`、`python-dateutil 3.0.0 → 4.0.0`、`python-multipart 0.0.32 → 0.0.33`、
+  `pyzmq 27.2.0 → 27.3.0`、`sentencepiece 0.2.2 → 0.2.3`、`soupsieve 3.0.4 → 4.0.1`、
+  `typing-inspection 0.4.4 → 0.4.5`、`json-repair 0.64.2 → 0.64.5`、`metafile-render 0.4.1 → 0.4.2`、
+  `anyio 4.15.1 → 4.16.0`；WSL 另有 `cuda-bindings 13.4.4 → 13.5.0`、`nvidia-cuda-cccl 13.3.4.3.1 → 13.3.5.0.6`、
+  `nvidia-nvjitlink 13.4.92 → 13.5.37`、`filelock 4.2.5 → 4.2.9`（WSL 无 ray）。
+- torch 未动：Windows `2.12.1+cu126`、WSL `2.15.0+cu132`。
+- 模型权重无变更：`models verify` 全绿，**不需要重新下载**。
+- 4.1.7 新特性（对本技能的影响）：PDF 表外行内切片的 VLM 文本识别 + 局部 MFR 回退
+  （`backend/analysis/pdf/inline_recognition.py`）提升公式密集页产物；HTTP 服务
+  （`api-server` / `file-parse-server` / `doclib`）首次启动生成本机 Bearer token，写入
+  `config.yaml` 的 `doclib.auth.token` 并收紧文件权限。CLI 解析路径不变。
+- 校验：`uv pip check` Windows 170 包 / WSL 149 包全部兼容；`mineru-kit parse --help` 与 4.1.3 逐字一致
+  （仅本地化语言不同：Windows 中文、WSL 英文）；两侧 `basic` 与 `standard` 均正常出产物（含真实公式页），
+  markdown / zip 两种格式通过。
+- 备份：依赖清单 `requirements-4.1.3.lock` → `requirements-4.1.7.lock`。
+- 非致命告警不变：Windows + LMDeploy 首次 warm-up 仍打印 `Warm-up for 8320 tokens failed with status 6`。
 
 ### 4.0.12 → 4.1.3 升级记录（2026-10-31）
 
@@ -102,8 +128,8 @@
 
 | 平台 | venv 备份 | 依赖清单 | 配置备份 |
 |---|---|---|---|
-| Windows | `D:\MinerU\.venv-4.0.10.bak`（回 4.0.10）<br>`D:\MinerU\.venv-3.4.5.bak`（回 3.4.5） | `requirements-4.0.10.lock` / `requirements-4.0.12.lock` / `requirements-4.1.3.lock` | `D:\MinerU\_backup-3.4.5\{mineru.json,mineru.bat,pip-freeze-3.4.5.txt,...}` |
-| WSL | `~/MinerU/.venv-4.0.10.bak`<br>`~/MinerU/.venv-3.4.5.bak` | 同上（`requirements-4.1.3.lock` 含 torch） | `~/MinerU/_backup-3.4.5/{mineru.json,mineru.sh,pip-freeze-3.4.5.txt,...}` |
+| Windows | `D:\MinerU\.venv-4.0.10.bak`（回 4.0.10）<br>`D:\MinerU\.venv-3.4.5.bak`（回 3.4.5） | `requirements-4.0.10.lock` / `requirements-4.0.12.lock` / `requirements-4.1.3.lock` / `requirements-4.1.7.lock` | `D:\MinerU\_backup-3.4.5\{mineru.json,mineru.bat,pip-freeze-3.4.5.txt,...}` |
+| WSL | `~/MinerU/.venv-4.0.10.bak`<br>`~/MinerU/.venv-3.4.5.bak` | 同上（`requirements-4.1.7.lock` / `requirements-4.1.3.lock` 含 torch） | `~/MinerU/_backup-3.4.5/{mineru.json,mineru.sh,pip-freeze-3.4.5.txt,...}` |
 
 **回滚到 4.0.10（Windows 示例）**：
 
@@ -161,7 +187,7 @@ scripts/deploy.sh --scan            # Linux / WSL
 scripts/deploy.sh --install --yes [--mineru-dir ~/MinerU] [--backend GPU|CPU|auto]
 ```
 
-4.1 流程：`uv venv`（Python 3.11–3.14，推荐 3.12）→ `mineru[full]==4.1.3`（Linux 用 `mineru[torch]`）→
+4.1 流程：`uv venv`（Python 3.11–3.14，推荐 3.12）→ `mineru[full]==4.1.7`（Linux 用 `mineru[torch]`）→
 GPU torch（Windows：cu126，优先 SJTU 镜像）→ 建 `cuda_stub` junction →
 写 `config.yaml` → `mineru-kit models download --tier standard --source modelscope` +
 `models verify` → 写 `mineru.bat`/`mineru-kit.bat`（或 `.sh`）与技能配置。
@@ -210,7 +236,7 @@ DACL 不可访问的目录；不带 `mode` 的 `os.mkdir(path)` 正常。
 
 ### LMDeploy / CUDA 版本
 
-`lmdeploy 0.18.0`（4.1.3 装的是这个版本）的 `_turbomind.cp312-win_amd64.pyd` 仍然链接 **CUDA 12** DLL
+`lmdeploy 0.18.0`（4.1.3 / 4.1.7 装的都是这个版本）的 `_turbomind.cp312-win_amd64.pyd` 仍然链接 **CUDA 12** DLL
 （`cudart64_12`、`cublas64_12`），因此 Windows 必须装 **cu126** 版 torch（不是 cu128/cu130），
 且 `CUDA_PATH` 要指向含这些 DLL 的 `torch\lib`（`cuda_stub` junction）。
 
@@ -224,7 +250,7 @@ DACL 不可访问的目录；不带 `mode` 的 `os.mkdir(path)` 正常。
 
 原因：8 GB 显存不足以容纳默认的 8320-token warm-up 配置，LMDeploy 放弃该预热档位。
 
-处理：**无需处理**——4.1.3 实测随后仍用 lmdeploy 引擎正常解析并产出（退出码 0）。
+处理：**无需处理**——4.1.7 实测随后仍用 lmdeploy 引擎正常解析并产出（退出码 0）。
 只有真的报 OOM 或 `no_engine` 时才降档到 `-Tier basic`。
 
 ### onnxruntime：CPU / GPU / DirectML 三个发行包不能共存
@@ -263,6 +289,10 @@ $env:MINERU_TABLE_DEVICE = 'cpu'           # 表格模型强制 CPU
 
 | 平台 | 档位 | 用例 | 耗时 |
 |---|---|---|---|
+| Windows | basic | 2 页真题 PDF（4.1.7，含模型加载） | 19 s |
+| Windows | standard | 同上（4.1.7，VLM） | 25 s |
+| WSL | basic | 2 页真题 PDF（4.1.7，含冷启动） | 15–25 s |
+| WSL | standard | 同上（4.1.7，VLM/llama.cpp） | 19–25 s（首次加载 VLM 可达 110 s） |
 | Windows | basic | 2 页讲义 PDF（4.1.3，含模型加载） | 36 s |
 | Windows | standard | 同上（4.1.3，VLM） | 33 s |
 | WSL | basic | `test.pdf`（1 页，4.1.3，含冷启动） | 14.5 s |

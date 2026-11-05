@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # MinerU deployment helper for Linux/WSL: detect / scan hardware / recommend / install
-# Bash port of deploy.ps1 — WSL-native install (uv + mineru[torch]==4.1.3 + CUDA torch + llama.cpp VLM).
+# Bash port of deploy.ps1 — WSL-native install (uv + mineru[torch]==4.1.7 + CUDA torch + llama.cpp VLM).
 #
 # Usage:
 #   Scan only (first-use check):
@@ -74,7 +74,7 @@ find_mineru() {
 mineru_version() {
     local bin="$1" j v
     [[ -z "$bin" ]] && { echo ""; return; }
-    # 4.x: mineru version --json -> {"mineru_version": "4.1.3", ...}
+    # 4.x: mineru version --json -> {"mineru_version": "4.1.7", ...}
     j="$("$bin" version --json 2>/dev/null | tr -d '\n')"
     v="$(printf '%s' "$j" | sed -n 's/.*"mineru_version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')"
     if [[ -n "$v" ]]; then echo "$v"; return; fi
@@ -157,7 +157,7 @@ invoke_scan() {
 
     echo "--- RECOMMENDATION ---"
     if [[ "$has_gpu" == "1" && "$GPU_VRAM_MB" -ge 6144 ]]; then
-        echo "  => GPU install: mineru[torch]==4.1.3 + CUDA torch (Linux PyPI wheel) + llama.cpp VLM | disk ~10GB"
+        echo "  => GPU install: mineru[torch]==4.1.7 + CUDA torch (Linux PyPI wheel) + llama.cpp VLM | disk ~10GB"
     elif [[ "$has_gpu" == "1" ]]; then
         echo "  => GPU install (low VRAM): mineru[torch], prefer -Tier basic | disk ~8GB"
     else
@@ -223,8 +223,8 @@ invoke_install() {
     fi
 
     # 2. mineru 4.1 (Linux: torch small models; the VLM runs via llama.cpp from the base package)
-    log "Installing mineru[torch]==4.1.3 (this may take several minutes)..."
-    "${uvpip[@]}" 'mineru[torch]==4.1.3' || { warn "mineru install failed. Check network/mirror, then rerun."; return 3; }
+    log "Installing mineru[torch]==4.1.7 (this may take several minutes)..."
+    "${uvpip[@]}" 'mineru[torch]==4.1.7' || { warn "mineru install failed. Check network/mirror, then rerun."; return 3; }
 
     # 3. torch cuda verify
     if [[ "$Backend" == "GPU" ]]; then

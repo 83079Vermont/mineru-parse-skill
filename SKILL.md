@@ -5,9 +5,9 @@ description: 使用本地 MinerU 4.1 解析文档（DSH/Windows 用 parse.ps1，
 
 # MinerU 文档解析
 
-> 本技能面向 **MinerU 4.1**（`mineru-kit` CLI）。实测 4.1.3 的 `mineru-kit parse --help` 与 4.0.12
-> 逐字一致，解析参数在 4.0 → 4.1 没有变化；如果解析报参数错误，先用 `mineru-kit parse --help`
-> 核对当前安装的 CLI 契约（4.x 与 3.x 参数完全不同）。
+> 本技能面向 **MinerU 4.1**（`mineru-kit` CLI）。实测 4.1.7 的 `mineru-kit parse --help` 与 4.1.3、
+> 4.0.12 逐字一致——4.1 的补丁版本只改内部实现，解析参数与产物语义都没变；如果解析报参数错误，
+> 先用 `mineru-kit parse --help` 核对当前安装的 CLI 契约（4.x 与 3.x 参数完全不同）。
 
 当用户向 DSH 输入文件时，按扩展名（不区分大小写）选择解析方式：
 
@@ -92,8 +92,9 @@ OCR 语言自动，忽略）。
 
 脚本会输出 `RECOMMENDED_TIMEOUT_SECONDS=NNN`（flash 约 30+3×页数、basic 30+8×页数、
 standard/advanced 30+15×页数）。执行时命令超时应设为该值以上（`pwsh` 工具用 `timeoutMs`），
-避免默认 120s 截断。实测 4.1.3（WSL，含冷启动）：flash 单文件约 1.7s、basic 单页约 14.5s、
-standard 单页约 27s；Windows basic 双页约 36s（含模型加载）。
+避免默认 120s 截断。实测 4.1.7：Windows（RTX 4060，含模型加载）basic 双页约 19s、standard 双页
+约 25s；WSL（含冷启动）basic / standard 双页约 15–25s，standard 首次跑要加载 llama.cpp VLM，
+偶发 100s 级；flash 单文件约 2s。
 
 ### 缓存
 
@@ -174,7 +175,7 @@ markdown 形态是**单文件自包含**的：图片以 base64 data URI 内联�
 ```
 
 4.1 安装流程：`uv venv`（Python **3.11–3.14**，推荐 3.12；4.1 已不支持 3.10）→
-`uv pip install "mineru[full]==4.1.3"`（Linux 用 `mineru[torch]` + llama.cpp 亦可；Windows 的 `[full]` 走 LMDeploy）→
+`uv pip install "mineru[full]==4.1.7"`（Linux 用 `mineru[torch]` + llama.cpp 亦可；Windows 的 `[full]` 走 LMDeploy）→
 GPU torch（Windows 走 cu126，**当前 download.pytorch.org 在国内极慢，用 SJTU 镜像**）→
 `mineru-kit models download --tier standard --source modelscope` →
 `mineru-kit models verify` → 生成 `config.yaml`、`mineru.bat`/`mineru-kit.bat`（Windows）或
@@ -195,6 +196,17 @@ MinerU 4.1 新增 `mineru-kit hardware`，排查「档位不可用 / 装没装�
 
 `hardware detect` 在 GPU 可用时给出 `flash, basic, standard, advanced` 四档与请求默认档位 `standard`；
 纯 CPU 机器会按逻辑核数给出上限（<4 核仅 flash，4–11 核到 basic，≥12 核到 standard）。
+
+### 4.1 补丁版本（4.1.4–4.1.7）与本技能的关系
+
+- **CLI 契约不变**：`mineru-kit parse --help` 与 4.1.3 逐字一致，`scripts/parse.*` 无需改动。
+- **解析质量**：新增 PDF 表外行内切片的 VLM 文本识别与局部公式（MFR）回退
+  （`backend/analysis/pdf/inline_recognition.py`），公式密集页的产物更完整。
+- **HTTP 服务新增本机令牌**：`api-server` / `file-parse-server` / `doclib` 首次启动会生成
+  `doclib.auth.token` 写进 `config.yaml` 并收紧文件权限，客户端需带上 Bearer token。
+  本技能只用 CLI，不受影响。
+- **模型集合不变**：`MinerU-4_models_torch` / `_onnx` + VLM 权重照旧，升级后
+  `mineru-kit models verify` 全绿，**不需要重新下载模型**。
 
 ## 失败回退
 

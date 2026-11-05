@@ -1,6 +1,6 @@
 # MinerU parsing wrapper (Windows): cache, batch, cleanup, validation
 #
-# MinerU 4.1 CLI (verified against 4.1.3 `mineru-kit parse --help`; identical to 4.0.12):
+# MinerU 4.1 CLI (verified against 4.1.7 `mineru-kit parse --help`; identical to 4.1.3 / 4.0.12):
 #   mineru-kit parse <inputs...> -o <path> [--tier flash|basic|standard|advanced]
 #                                  [--pages '1-5,8,r3-r1'|all] [--format markdown|middle_json|zip]
 #                                  [--ocr-mode auto|txt|ocr] [--disable-image-analysis] [-v]
