@@ -1,12 +1,13 @@
 ---
 name: mineru-parse
-description: 使用本地 MinerU 4.1 解析文档（DSH/Windows 用 parse.ps1，WSL/Linux 用 parse.sh）。当用户输入或附带 PDF、DOCX、PPTX、XLSX、TIFF/TIF 或批量图片（jpg/jpeg/png/bmp/tif/tiff）文件时，默认调用 MinerU 将其解析为 Markdown 再读取；单张 jpg/jpeg/png/bmp 图片直接用 Read 工具读取；其他格式使用 DSH 默认解析。触发词：mineru、pdf、docx、pptx、xlsx、tiff、解析、parse、parse_docs。
+description: 使用本地 MinerU 4.4 解析文档（DSH/Windows 用 parse.ps1，WSL/Linux 用 parse.sh）。当用户输入或附带 PDF、DOCX、PPTX、XLSX、TIFF/TIF 或批量图片（jpg/jpeg/png/bmp/tif/tiff）文件时，默认调用 MinerU 将其解析为 Markdown 再读取；单张 jpg/jpeg/png/bmp 图片直接用 Read 工具读取；其他格式使用 DSH 默认解析。触发词：mineru、pdf、docx、pptx、xlsx、tiff、解析、parse、parse_docs。
 ---
 
 # MinerU 文档解析
 
-> 本技能面向 **MinerU 4.1**（`mineru-kit` CLI）。实测 4.1.7 的 `mineru-kit parse --help` 与 4.1.3、
-> 4.0.12 逐字一致——4.1 的补丁版本只改内部实现，解析参数与产物语义都没变；如果解析报参数错误，
+> 本技能面向 **MinerU 4.4**（`mineru-kit` CLI）。实测 4.4.4 的 `mineru-kit parse --help` 与 4.1.7
+> 参数、产物语义完全一致，只有表格排版变化（`inputs` 由 `<str>` 变成 `<list[str]>`、布尔开关标注
+> `<bool>`）；4.2 / 4.3 / 4.4 都是改进解析质量与服务的次版本，CLI 解析契约没动。如果解析报参数错误，
 > 先用 `mineru-kit parse --help` 核对当前安装的 CLI 契约（4.x 与 3.x 参数完全不同）。
 
 当用户向 DSH 输入文件时，按扩展名（不区分大小写）选择解析方式：
@@ -45,7 +46,7 @@ wsl.exe -d Ubuntu-26.10 -- bash /mnt/c/Users/wanji/.dsh/skills/mineru-parse/scri
 ```
 
 `<本技能目录>` 指当前 skill 的根目录 `C:\Users\wanji\.dsh\skills\mineru-parse`（内含 `SKILL.md`、
-`scripts/`、`docs/`）。**本机两侧均已部署 MinerU 4.1**：
+`scripts/`、`docs/`）。**本机两侧均已部署 MinerU 4.4.4**：
 
 | 平台 | 安装根 | 解析入口 | 配置 |
 |---|---|---|---|
@@ -67,20 +68,21 @@ wsl.exe -d Ubuntu-26.10 -- bash /mnt/c/Users/wanji/.dsh/skills/mineru-parse/scri
 | `-NoImageAnalysis` | 关闭图像分析（近似取代 3.x 的 `-NoFormula`） |
 | `-Force` | 忽略缓存，强制重新解析 |
 
-**档位语义（4.1）**
+**档位语义（4.4）**
 
 | 档位 | 用途 | 依赖 |
 |---|---|---|
-| `flash` | 原生文本层解析 + 扫描件 Flash OCR | 无需推理模型，最快 |
+| `flash` | 原生文本层解析 + 扫描件 Flash OCR；4.3 起按逐页「伪置信度」对困难页回落布局模型（样本约 7% 页面） | 无需 VLM 权重，最快 |
 | `basic` | OCR、公式、表格（小模型） | 小模型；可纯 CPU |
 | `standard` | 复杂版面（小模型 + VLM） | 还需 VLM 权重 |
 | `advanced` | 更高精度（更多推理算力） | 同 standard，无需单独下载模型 |
 
 `-Tier auto` 的选择规则：非 PDF（Office/图片）→ `flash`；PDF 且总页数 < 10 → `basic`；否则 `standard`。
 
-> **为什么 PDF 默认不用 flash**：flash 对带公式的 PDF 会把整页当图片内联成 base64，
-> 实测 `Homework9.pdf`（3 页数学作业）flash 产物 **573 KB / 124 行** 且公式不可检索，
-> 而 `basic` 产物 **3.6 KB / 186 行**，公式还原为可读 LaTeX。文本型 PDF 一律用 `basic`。
+> **为什么 PDF 默认不用 flash**：flash 对带公式的 PDF 会把整页当图片内联成 base64。4.4.4 实测
+> `808真题汇编（2013-2025）作答版.pdf` 第 1–2 页：flash **28 KB / 19 行**（正文变图片，不可检索），
+> 同页 `basic` / `standard` 均 **0.6 KB / 17 行** 且公式是可读 LaTeX；4.0 时代 `Homework9.pdf`
+> （3 页数学作业）复现同一规律：flash 573 KB vs basic 3.6 KB。文本型 PDF 一律用 `basic`。
 
 **已废弃的 3.x 参数**（仍被接受，会打印 `WARN_DEPRECATED` 并自动映射，不会报错）：
 `-Backend`（pipeline→basic、hybrid-engine/vlm-engine→standard）、`-Method`（→`-OcrMode`）、
@@ -92,9 +94,9 @@ OCR 语言自动，忽略）。
 
 脚本会输出 `RECOMMENDED_TIMEOUT_SECONDS=NNN`（flash 约 30+3×页数、basic 30+8×页数、
 standard/advanced 30+15×页数）。执行时命令超时应设为该值以上（`pwsh` 工具用 `timeoutMs`），
-避免默认 120s 截断。实测 4.1.7：Windows（RTX 4060，含模型加载）basic 双页约 19s、standard 双页
-约 25s；WSL（含冷启动）basic / standard 双页约 15–25s，standard 首次跑要加载 llama.cpp VLM，
-偶发 100s 级；flash 单文件约 2s。
+避免默认 120s 截断。实测 4.4.4：Windows（RTX 4060，含模型加载）basic 单页约 25s、basic / standard
+双页约 16–17s；WSL（含冷启动）standard 双页约 20s，standard 首次跑要加载 llama.cpp VLM，
+偶发 100s 级；flash 单文件约 0.5–4s。
 
 ### 缓存
 
@@ -114,7 +116,7 @@ MinerU。需重新解析时用 `-Force`。
 
 脚本输出每行 `RESULT\t<源文件>\t<产物路径>\t<字节>\t<行数>`。
 
-MinerU 4.1 的产物规则（已实测）：
+MinerU 4.4 的产物规则（已实测）：
 
 | 场景 | `-o` 语义 | 结果 |
 |---|---|---|
@@ -124,8 +126,9 @@ MinerU 4.1 的产物规则（已实测）：
 
 markdown 形态是**单文件自包含**的：图片以 base64 data URI 内联，不产生 `images/` 等辅助文件
 （因此 3.x 时代「删除中间产物」的清理逻辑已无对象）。需要把图片单独落盘时用 `-Format zip`。
-4.1 的 zip 内为 `markdown.md`、`middle_json.json`、`structured_content.json`、`images/` 等，
-原始模型输出 `model_output.json` 已不再写入产物。
+4.4 的 zip 内为 `markdown.md`、`middle_json.json`、`structured_content.json`、`images/`（有图片时）等，
+原始模型输出 `model_output.json` 自 4.1 起不再写入产物。4.4.0 起长图/超长页会先自动分页，HTTP/Tasks
+结果包额外附带 `pagination/source.pdf` 与 `plan.json`（记录实际解析的 PDF 与源页映射）；CLI zip 实测无该目录。
 
 ## 结果校验与上下文管理
 
@@ -146,10 +149,15 @@ markdown 形态是**单文件自包含**的：图片以 base64 data URI 内联�
 - **ONNX 设备（4.1 新增）**：`model.onnx_device: auto|cpu|gpu`（或环境变量 `MINERU_MODEL_ONNX_DEVICE`）
   控制 ONNX 小模型走哪个设备；线程可用 `MINERU_INTRA_OP_NUM_THREADS` / `MINERU_INTER_OP_NUM_THREADS` 限制。
   本机两侧都是 `small_backend: torch`，无需设置。
+- **长页 / 长截图分页（4.4.0 默认开启）**：超长 PDF 页面或网页长截图会先切成接近常规比例的页再解析
+  （原生 PDF 走矢量切分，保留文字层；超高表格在完整行边界处切分）。单页高度上限默认 `3400` px，
+  用 `MINERU_LONG_PAGE_PAGINATION=off|none|0` 关闭、`MINERU_LONG_PAGE_MAX_HEIGHT_PX=<int≥64>` 调整。
+  分页后 `-Pages` 仍按**原 PDF 页**选页（4.4.2 起按页范围解析也会检查原始 PDF），同一源页可能产出多段内容；
+  本技能 `parse.ps1` / `parse.sh` 不设置该变量，即走默认 `auto`。
 
 ## 首次使用与部署
 
-**本机 Windows 与 WSL 两侧均已部署 MinerU 4.1**（`D:\MinerU\mineru-kit.bat`、
+**本机 Windows 与 WSL 两侧均已部署 MinerU 4.4.4**（`D:\MinerU\mineru-kit.bat`、
 `~/MinerU/mineru-kit.sh` 均存在，技能配置已指向它们），正常情况下不需要执行本节。仅当解析报
 `MINERU_UNAVAILABLE` 时，先按平台运行检测：
 
@@ -174,19 +182,23 @@ markdown 形态是**单文件自包含**的：图片以 base64 data URI 内联�
 "<本技能目录>/scripts/deploy.sh" --install --yes [--mineru-dir ~/MinerU] [--backend GPU|CPU|auto]
 ```
 
-4.1 安装流程：`uv venv`（Python **3.11–3.14**，推荐 3.12；4.1 已不支持 3.10）→
-`uv pip install "mineru[full]==4.1.7"`（Linux 用 `mineru[torch]` + llama.cpp 亦可；Windows 的 `[full]` 走 LMDeploy）→
-GPU torch（Windows 走 cu126，**当前 download.pytorch.org 在国内极慢，用 SJTU 镜像**）→
+4.4 安装流程：`uv venv`（Python **3.11–3.14**，推荐 3.12；4.1 起已不支持 3.10）→
+`uv pip install "mineru[full]==4.4.4"`（Linux 用 `mineru[torch]` + llama.cpp 亦可；Windows 的 `[full]` 走 LMDeploy）→
+GPU torch（Windows 走 cu126，**download.pytorch.org 在国内极慢，用 SJTU 镜像**）→
 `mineru-kit models download --tier standard --source modelscope` →
 `mineru-kit models verify` → 生成 `config.yaml`、`mineru.bat`/`mineru-kit.bat`（Windows）或
 `mineru.sh`/`mineru-kit.sh`（WSL）与技能配置。
 
+> **国内镜像**：PyPI 用 `https://mirrors.cloud.tencent.com/pypi/simple`（uv 传 `--index-url` 或
+> `--default-index`）。实测 2026-12-11：腾讯镜像已有 `mineru 4.4.4`，而 tuna / USTC / 阿里云 / 华为云
+> 仍停在 4.4.3 —— 目标版本「不存在」时先换镜像，再怀疑版本号写错。
+
 安装完成后会生成 `mineru.config.json`（Windows）或 `mineru.config.linux.json`（WSL/Linux），
 供对应 parse 脚本定位。部署细节与故障排查见 `docs/DEPLOYMENT.md`。
 
-### 4.1 自检（可选）
+### 自检（4.x，可选）
 
-MinerU 4.1 新增 `mineru-kit hardware`，排查「档位不可用 / 装没装好」时直接看它，不必猜：
+MinerU 4.1 起提供 `mineru-kit hardware`，排查「档位不可用 / 装没装好」时直接看它，不必猜：
 
 ```powershell
 & "D:\MinerU\mineru-kit.bat" hardware detect   # 本机推荐档位上限
@@ -197,16 +209,22 @@ MinerU 4.1 新增 `mineru-kit hardware`，排查「档位不可用 / 装没装�
 `hardware detect` 在 GPU 可用时给出 `flash, basic, standard, advanced` 四档与请求默认档位 `standard`；
 纯 CPU 机器会按逻辑核数给出上限（<4 核仅 flash，4–11 核到 basic，≥12 核到 standard）。
 
-### 4.1 补丁版本（4.1.4–4.1.7）与本技能的关系
+### 4.2–4.4 演进（4.1.7 → 4.4.4）与本技能的关系
 
-- **CLI 契约不变**：`mineru-kit parse --help` 与 4.1.3 逐字一致，`scripts/parse.*` 无需改动。
-- **解析质量**：新增 PDF 表外行内切片的 VLM 文本识别与局部公式（MFR）回退
-  （`backend/analysis/pdf/inline_recognition.py`），公式密集页的产物更完整。
-- **HTTP 服务新增本机令牌**：`api-server` / `file-parse-server` / `doclib` 首次启动会生成
-  `doclib.auth.token` 写进 `config.yaml` 并收紧文件权限，客户端需带上 Bearer token。
-  本技能只用 CLI，不受影响。
-- **模型集合不变**：`MinerU-4_models_torch` / `_onnx` + VLM 权重照旧，升级后
-  `mineru-kit models verify` 全绿，**不需要重新下载模型**。
+- **CLI 契约不变**：`mineru-kit parse --help` 的解析参数（`--tier` / `--pages` / `--format` /
+  `--ocr-mode` / `--disable-image-analysis`）与 4.1.7 完全一致，`scripts/parse.*` 无需改动；
+  差异只在帮助表格排版与 `inputs` 变成 `<list[str]>`（4.4 起 CLI 可直接收多个输入）。
+- **解析质量（4.2）**：表外行内公式改由 VLM 识别（失败回退局部 MFR）、脚注公式与页边区域归属修复、
+  嵌套/重叠区域与跨页表格改进、Tagged PDF 结构语义参与 flash 原生解析、空 ToUnicode 字符恢复。
+- **flash 增强（4.3）**：按逐页伪置信度对困难页回落布局模型（约 7% 页面），小页面按尺寸提高渲染
+  分辨率，表格单元格文本与原生粗斜体保留。即便如此，flash 对公式页仍会把整页内联成图片，见上文。
+- **长页分页（4.4.0，默认开启）**：长截图/超长 PDF 页自动切分为常规页再解析，见「沙箱与资源注意」。
+- **4.4.2–4.4.4**：结构异常 PDF 跳过分页继续解析；`txt` 模式字体 Unicode 映射错误时对受影响横排片段
+  重试 OCR（不可靠则保留原文），flash 文本模式按需识别受影响行；代码块（含首行）缩进修复。
+- **服务侧（不影响 CLI）**：`--task-timeout`（默认 3600s）、Router `--worker-tier auto`、动态上游节点、
+  Doclib 持久化 Bearer token、模型文件清单与离线校验、URL 输入 SSRF 加固、OOXML/XLSX 资源限额。
+- **模型集合不变**：仍是 `MinerU-4_models_torch` / `_onnx` + `MinerU2.5-Pro-2605-1.2B`（GGUF/LMDeploy），
+  升级后两侧 `models verify` 全绿，**不需要重新下载模型**。
 
 ## 失败回退
 
@@ -223,6 +241,8 @@ MinerU 4.1 新增 `mineru-kit hardware`，排查「档位不可用 / 装没装�
 - **DSH 下路径**：直接用 `D:\x\y.pdf`，不要转成 `/mnt/d/x/y.pdf`（那会让 `parse.ps1` 找不到文件）；只有走 `wsl.exe ... parse.sh` 时才转成 `/mnt/d/...`
 - **只读场景**：脚本需写输出，若源目录禁止写入，显式传 `-OutDir` 到可写目录并告知用户。注意 WSL 下 `/mnt/c`、`/mnt/d` 属 drvfs，大文件写入较慢，建议输出到 WSL 本地目录
 - **解析前已有同名 .md**：MinerU 会覆盖；脚本以最新产物为准
+- **CLI 更新提示（4.3 新增）**：交互式终端下 `mineru-kit` 会在后台检查稳定版并提示（限 3s、不阻塞）；
+  本技能全程非交互调用，实测不触发。需要彻底关掉时在 `config.yaml` 写 `update_check: { enabled: false }`。
 
 ## 多 Harness 安装
 

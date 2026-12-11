@@ -1,10 +1,10 @@
 # MinerU Parse Skill / MinerU 文档解析技能
 
-[![MinerU](https://img.shields.io/badge/MinerU-4.1.7-blue)](https://github.com/opendatalab/MinerU)
+[![MinerU](https://img.shields.io/badge/MinerU-4.4.4-blue)](https://github.com/opendatalab/MinerU)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green)](LICENSE)
 [![Harnesses](https://img.shields.io/badge/harnesses-8-informational)](harnesses/registry.json)
 
-**是什么**：把 PDF / DOCX / PPTX / XLSX / TIFF / 批量图片在**本机**解析成 Markdown，供 AI 编程 Agent 读入上下文的技能（**MinerU 4.1.7**，8 种 Harness 适配）。
+**是什么**：把 PDF / DOCX / PPTX / XLSX / TIFF / 批量图片在**本机**解析成 Markdown，供 AI 编程 Agent 读入上下文的技能（**MinerU 4.4.4**，8 种 Harness 适配）。
 **解决什么**：Agent 读不了二进制文档，云端解析又要上传文件。这里解析全程本地、文件不出本机，封装脚本负责缓存、批处理与结果校验。
 **最快用上**：`& scripts\parse.ps1 -Paths D:\docs\paper.pdf`（WSL 用 `scripts/parse.sh`），产物路径看输出的 `RESULT` 行。
 
@@ -84,12 +84,16 @@ RESULT	<源文件>	<产物路径>	<字节数>	<行数>
 - 判定针对**整次调用**：批处理里混进一个非 PDF，整批都走 `flash`。
 - 页数由 venv 里的 `pypdfium2` 读取，非 PDF 记 1 页；读不到页码时按 1 页处理，会直接影响 `auto` 结果。
 
-**文本型 PDF 不要用 `flash`**：flash 遇到公式页会把整页当图片内联成 base64，公式不可检索。同一份 3 页数学作业的实测产物：
+**文本型 PDF 不要用 `flash`**：flash 遇到公式页会把整页当图片内联成 base64，公式不可检索。
+4.3 起 flash 会按逐页伪置信度回落布局模型、4.4.4 起会按需对字体映射错误的行补 OCR，但**不会改回文本层提取**。实测产物：
 
-| 档位 | 产物大小 | 行数 | 公式 |
-|---|---|---|---|
-| `flash` | 573 KB | 124 | 整页图片内联，不可检索 |
-| `basic` | 3.6 KB | 186 | 还原为可读 LaTeX |
+| 用例 | 档位 | 产物大小 | 行数 | 公式 |
+|---|---|---|---|---|
+| 真题 PDF 第 1–2 页（4.4.4） | `flash` | 28 KB | 19 | 整页图片内联，不可检索 |
+| 真题 PDF 第 1–2 页（4.4.4） | `basic` | 0.6 KB | 17 | 还原为可读 LaTeX |
+| 真题 PDF 第 1–2 页（4.4.4） | `standard` | 0.6 KB | 17 | 还原为可读 LaTeX |
+| `Homework9.pdf` 3 页数学作业（4.0.12） | `flash` | 573 KB | 124 | 整页图片内联，不可检索 |
+| `Homework9.pdf` 3 页数学作业（4.0.12） | `basic` | 3.6 KB | 186 | 还原为可读 LaTeX |
 
 ## parse 脚本参考
 
@@ -155,12 +159,12 @@ RESULT	<源文件>	<产物路径>	<字节数>	<行数>
 
 ## 本机部署现状
 
-作者机器 Windows 与 WSL 两侧均已部署 MinerU **4.1.7**（2026-11-05 由 4.1.3 升级）：
+作者机器 Windows 与 WSL 两侧均已部署 MinerU **4.4.4**（2026-12-11 由 4.1.7 升级，跨 4.2 / 4.3 / 4.4 三个次版本）：
 
 | 平台 | 安装根 | 解析入口 | 包与 VLM 引擎 | 配置 |
 |---|---|---|---|---|
-| Windows | `D:\MinerU` | `D:\MinerU\mineru-kit.bat` | `mineru[full]==4.1.7` + torch 2.12.1+cu126 + LMDeploy 0.18 | `D:\MinerU\config.yaml` |
-| WSL | `~/MinerU` | `~/MinerU/mineru-kit.sh` | `mineru[torch]==4.1.7` + torch 2.15.0+cu132 + llama.cpp | `~/MinerU/config.yaml` |
+| Windows | `D:\MinerU` | `D:\MinerU\mineru-kit.bat` | `mineru[full]==4.4.4` + torch 2.12.1+cu126 + LMDeploy 0.18 | `D:\MinerU\config.yaml` |
+| WSL | `~/MinerU` | `~/MinerU/mineru-kit.sh` | `mineru[torch]==4.4.4` + torch 2.15.0+cu132 + llama.cpp | `~/MinerU/config.yaml` |
 
 - 同目录下的 `mineru.bat` / `mineru.sh` 是文档库入口，**解析一律走 `mineru-kit`**。
 - 两侧配置相互独立：Windows 用 `mineru.config.json`，WSL 用 `scripts/mineru.config.linux.json`，可各自部署、互不干扰。WSL 内解析走 WSL 本地 MinerU（GPU 直通），不跨系统调 `D:\MinerU`。
@@ -173,6 +177,24 @@ RESULT	<源文件>	<产物路径>	<字节数>	<行数>
 - `config.yaml` 新增 `model.onnx_device: auto|cpu|gpu`（`MINERU_MODEL_ONNX_DEVICE`），线程可用 `MINERU_INTRA_OP_NUM_THREADS` / `MINERU_INTER_OP_NUM_THREADS`
 - 产物 zip 不再包含 `model_output.json`；模型集合不变（仍是 `MinerU-4_models_torch`/`_onnx`），**无需重新下载模型**
 - HTTP 侧为破坏性变更（`/v1/uploads`、`/v1/parse/jobs` → `/v1/tasks`，恢复目录 `tasks-v4-` → `tasks-v5-`）——本技能只用 CLI，不受影响
+
+**4.1.7 → 4.4.4 升级（2026-12-11）**：跨 4.2 / 4.3 / 4.4 三个次版本，**解析契约没变**——
+`parse --help` 的参数与产物语义跟 4.1.7 一致（只有排版变化：`inputs` 变 `<list[str]>`、布尔开关标注 `<bool>`），
+`scripts/parse.*` 无需改动。以下变化值得知道：
+
+| 版本 | 对本技能有用的变化 |
+|---|---|
+| 4.2.0 | 表外行内公式改由 VLM 识别（失败回退局部 MFR）；脚注公式、嵌套/重叠区域、跨页表格改进；Tagged PDF 结构语义参与 flash 原生解析；空 ToUnicode 字符恢复 |
+| 4.2.3 | 服务侧单文件 `--task-timeout`（默认 3600 s）、Router `--worker-tier auto`；CLI 不受影响 |
+| 4.3.0 | flash 按逐页伪置信度回落布局模型（样本约 7% 页面）；小页面自适应提高渲染分辨率；表格结构与单元格文本改善；新增 CLI 更新提示（后台检查、不阻塞、非交互不触发） |
+| 4.4.0 | **长图 / 超长 PDF 页自动分页默认开启**（`MINERU_LONG_PAGE_PAGINATION=off` 关闭，`MINERU_LONG_PAGE_MAX_HEIGHT_PX` 默认 3400）；公式 `\left`/`\right` 配对修复；支持 Transformers 5.26+ |
+| 4.4.2–4.4.4 | 结构异常 PDF 跳过分页继续解析；`txt` 模式字体 Unicode 映射错误时对受影响片段重试 OCR（不可靠则保留原文）；代码块（含首行）缩进修复 |
+
+- 依赖：`docvortex 0.6.14 → 0.8.7`、`mineru-vl-utils 2.0.8 → 2.0.10`、`mineru-llama-cpp 0.2.0 → 0.2.3`、
+  `transformers 5.22.1 → 5.27.0`、`pypdf 6.21 → 7.2`、`pillow 12.3 → 13.0`，新增 `kernels`；torch 两侧都没动
+  （Windows `2.12.1+cu126` / WSL `2.15.0+cu132`），因为 LMDeploy 0.18 仍链 CUDA 12。
+- 模型集合不变，`models verify` 全绿，**不需要重新下载模型**。
+- 镜像：4.4.4 当时只在**腾讯云** `mirrors.cloud.tencent.com/pypi/simple` 就绪（tuna / USTC / 阿里云 / 华为云还在 4.4.3）。
 
 **4.1.3 → 4.1.7 补丁升级（2026-11-05）**：`parse --help` 仍逐字一致，`scripts/parse.*` 无需改动。变化集中在：
 
@@ -208,12 +230,12 @@ RESULT	<源文件>	<产物路径>	<字节数>	<行数>
 
 `deploy.ps1` 逐项交互确认；`deploy.sh --yes` 全程非交互，适合 Agent 自动执行。退出码：`0` 完成 · `2` 未部署 · `3` 失败 · `4` 用户中止（`USER_ABORTED`）。
 
-安装流程（4.1.7）：
+安装流程（4.4.4）：
 
 | 步骤 | 内容 |
 |---|---|
-| 1 | 建 venv（Python 3.12，4.1 支持 3.11–3.14；Linux 优先 `uv venv`） |
-| 2 | 安装 `mineru[full]==4.1.7`（WSL 为 `mineru[torch]==4.1.7`） |
+| 1 | 建 venv（Python 3.12，4.1 起支持 3.11–3.14；Linux 优先 `uv venv`） |
+| 2 | 安装 `mineru[full]==4.4.4`（WSL 为 `mineru[torch]==4.4.4`） |
 | 3 | GPU torch：Windows 装 `torch==2.12.1` + `torchvision==0.27.1` 的 cu126 轮子（LMDeploy 0.18 仍走 CUDA 12）；Linux 在 CUDA 不可用时用 `--torch-backend=cu126` 重装（4.1.3 升级时 uv 把 WSL torch 升到 2.15.0+cu132，4.1.7 未再变动，CUDA 正常） |
 | 4 | Windows GPU 额外建 `cuda_stub` junction → `torch\lib`（LMDeploy turbomind 通过 `CUDA_PATH` 找 CUDA DLL）；GPU 场景可把 CPU 版 `onnxruntime` 换成 `onnxruntime-gpu` —— 注意 4.1 起 Windows x64 默认依赖是 `onnxruntime-directml`（Linux 为 `onnxruntime`，x86_64 另有 `onnxruntime-ep-webgpu`），三者共用同一包目录会互相覆盖（详见 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)「onnxruntime」一节） |
 | 5 | 写 `config.yaml`（`model.source: modelscope`、`model.base_dir`、`small_backend: torch`、`vlm.engine`） |
@@ -224,7 +246,7 @@ RESULT	<源文件>	<产物路径>	<字节数>	<行数>
 
 | 资源 | 用这个 | 说明 |
 |---|---|---|
-| PyPI | `https://mirrors.cloud.tencent.com/pypi/simple` | `deploy.ps1` 安装时询问；`deploy.sh` 默认使用，`--mirror none` 关闭 |
+| PyPI | `https://mirrors.cloud.tencent.com/pypi/simple` | `deploy.ps1` 安装时询问；`deploy.sh` 默认使用，`--mirror none` 关闭。同步最快：2026-12-11 只有它已有 4.4.4，tuna / USTC / 阿里云 / 华为云仍停在 4.4.3 |
 | torch cu126 轮子 | `https://mirror.sjtu.edu.cn/pytorch-wheels/cu126` | `download.pytorch.org` 实测约 0.1 MB/s，SJTU 约 15 MB/s |
 | 模型权重 | `--source modelscope` | HuggingFace 走 Xet 卡住时设 `HF_HUB_DISABLE_XET=1` |
 
@@ -288,11 +310,12 @@ Windows 下把 `~` 换成 `%USERPROFILE%`。clone 后仍需用 `deploy -Scan` �
 |---|---|
 | `PermissionError: [WinError 5]`（`multiprocessing` / `ProcessPoolExecutor`） | DSH Windows 沙箱禁止创建命名管道，PDF 渲染进程池需要它。改 `-Tier flash`（flash 不需要模型进程池），或在沙箱外的普通终端执行 |
 | `<tmp>/mineru-api-client-*/output` 创建失败（Access denied） | 沙箱下 `os.mkdir(path, mode)` 会建出不可访问的目录。`scripts/sandbox/sitecustomize.py` 去掉 `mode` 参数，`parse.ps1` 通过 `PYTHONPATH` 自动注入，无需手工操作 |
+| 长图 / 超长页被自动切页（4.4.0 起默认） | 网页长截图、超长 PDF 页会先切成接近常规比例的页再解析（原生 PDF 走矢量切分保留文字层）。`MINERU_LONG_PAGE_PAGINATION=off` 关闭，`MINERU_LONG_PAGE_MAX_HEIGHT_PX`（默认 3400，整数 ≥64）调整上限；`-Pages` 仍按原 PDF 页选页 |
 | 显存不足（OOM） | RTX 4060 只有 8 GB：`standard`/`advanced` 需要 VLM，长文档分批解析（减少单次 `-Paths` 数量，或用 `MINERU_PROCESSING_WINDOW_SIZE` 调小处理窗口），必要时降 `-Tier basic` / `flash` |
 | 想降到 CPU | 4.x 没有 `MINERU_DEVICE_MODE`：设 `MINERU_MODEL_SMALL_BACKEND=onnx`、`MINERU_TABLE_DEVICE=cpu`；4.1 起另有 `model.onnx_device: auto\|cpu\|gpu`（`MINERU_MODEL_ONNX_DEVICE`）与 `MINERU_INTRA_OP_NUM_THREADS` / `MINERU_INTER_OP_NUM_THREADS` |
 | uv 说版本已满足但没换 wheel | PEP 440 下 `torch==2.12.1` 会匹配 `2.12.1+cpu`，加 `--reinstall` 或直接装本地 wheel |
 
-性能实测（4.1.7）：Windows（RTX 4060，含模型加载）`basic` 双页约 19 s、`standard` 双页约 25 s；WSL（含冷启动）`basic` / `standard` 双页约 15–25 s，`standard` 首次跑要加载 llama.cpp VLM，偶发 100 s 级；`flash` 单文件约 2 s。Windows + LMDeploy 在 8 GB 卡上 warm-up 可能打印一行非致命的 `[TM][ERROR] Warm-up ... failed with status 6`，不影响出产物。
+性能实测（4.4.4）：Windows（RTX 4060，含模型加载）`basic` 单页约 25 s、`basic`/`standard` 双页约 16–17 s、`flash` 双页约 4 s；WSL `standard` 双页约 20 s、`flash` 单页约 0.5 s。上一轮 4.1.7 数据：Windows（RTX 4060，含模型加载）`basic` 双页约 19 s、`standard` 双页约 25 s；WSL（含冷启动）`basic` / `standard` 双页约 15–25 s，`standard` 首次跑要加载 llama.cpp VLM，偶发 100 s 级；`flash` 单文件约 2 s。Windows + LMDeploy 在 8 GB 卡上 warm-up 可能打印一行非致命的 `[TM][ERROR] Warm-up ... failed with status 6`，不影响出产物。
 
 部署环境、3.x→4.x 配置映射与更多排查见 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)。
 

@@ -1,6 +1,6 @@
 # MinerU 部署环境、迁移与故障排查
 
-本技能面向 **MinerU 4.1**（`mineru-kit` CLI）。日常解析只需调用 `scripts/parse.ps1`（Windows）或
+本技能面向 **MinerU 4.4**（`mineru-kit` CLI）。日常解析只需调用 `scripts/parse.ps1`（Windows）或
 `scripts/parse.sh`（Linux/WSL）；对应的 `deploy` 脚本负责首次检测与半自动部署。
 
 ## 一、4.x 与 3.x 的关键差异
@@ -22,7 +22,7 @@
 | markdown 产物 | `<out>/<stem>/<method>/<stem>.md` + `images/` | 单个自包含 `.md`（图片内联 base64）；`--format zip` 才有 `images/` |
 | HTTP API | `/file_parse`、`/tasks` | V1：`/v1/tasks`（4.1）；4.0 为 `/v1/uploads` + `/v1/parse/jobs` |
 
-### 4.0 → 4.1 的关键变化（4.0.12 → 4.1.3 实测，4.1.7 沿用）
+### 4.0 → 4.1 的关键变化（4.0.12 → 4.1.3 实测，4.4.4 沿用）
 
 | 维度 | 4.0.12 | 4.1.3 |
 |---|---|---|
@@ -37,30 +37,71 @@
 
 ## 二、当前部署环境
 
-两侧当前均为 **4.1.7**（2026-11-05 由 4.1.3 升级）；3.x 与 4.0.10 环境都以改名方式保留，可随时回滚。
+两侧当前均为 **4.4.4**（2026-12-11 由 4.1.7 升级，走腾讯 PyPI 镜像）；3.x 与 4.0.10 环境都以改名方式保留，
+4.1.3 / 4.1.7 / 4.4.4 三代依赖清单都在各自目录下，可据此重装回滚。
 
 ### Windows
 
 - 安装位置：`D:\MinerU`
 - 虚拟环境：`D:\MinerU\.venv`（Python 3.12.10）
-- MinerU：`4.1.7`（`mineru[full]`），`lmdeploy 0.18.0`，`docvortex 0.6.14`
-- torch：`2.12.1+cu126`（CUDA 12.6；Windows VLM 仍走 LMDeploy 0.18 + CUDA 12，升级时 torch 保持不动）
+- MinerU：`4.4.4`（`mineru[full]`），`lmdeploy 0.18.0`，`docvortex 0.8.7`，`transformers 5.27.0`
+- torch：`2.12.1+cu126`（CUDA 12.6；Windows VLM 仍走 LMDeploy 0.18 + CUDA 12，4.1.3 之后的两次升级都没动 torch）
 - 配置：`D:\MinerU\config.yaml`
 - 包装脚本：`mineru.bat`（文档库）、**`mineru-kit.bat`（解析，技能使用）**
 - 模型：`D:\MinerU\models\v4`
 - `D:\MinerU\cuda_stub`：junction → `.venv\Lib\site-packages\torch\lib`（LMDeploy turbomind 需要 `CUDA_PATH` 存在）
-- GPU：RTX 4060 Laptop 8GB，驱动 617.14
+- GPU：RTX 4060 Laptop 8GB，驱动 621.40
 
 ### WSL（Ubuntu-26.10，用户 wsl1）
 
 - 安装位置：`/home/wsl1/MinerU`
 - 虚拟环境：`/home/wsl1/MinerU/.venv`（Python 3.12.14，uv 管理）
-- MinerU：`4.1.7`（`mineru[torch]`），`docvortex 0.6.14`，VLM 引擎 **llama.cpp**（`mineru-llama-cpp 0.2.0`）
-- torch：`2.15.0+cu132`（4.1.3 升级时 uv 顺带升级，4.1.7 未再变动，仍满足 `torch<3`；`torch.cuda.is_available()=True`）
+- MinerU：`4.4.4`（`mineru[torch]`），`docvortex 0.8.7`，`transformers 5.27.0`，VLM 引擎 **llama.cpp**（`mineru-llama-cpp 0.2.3`）
+- torch：`2.15.0+cu132`（4.1.3 升级时 uv 顺带升到该版本，4.1.7 / 4.4.4 两次升级都没再动，仍满足 `torch<3`；`torch.cuda.is_available()=True`，CUDA 13.2）
 - 配置：`/home/wsl1/MinerU/config.yaml`
 - 包装脚本：`mineru.sh`（文档库）、**`mineru-kit.sh`（解析）**
 - 模型：`/home/wsl1/MinerU/models`（`MinerU-4_models_torch` + `MinerU2.5-Pro-2605-1.2B-GGUF`，共约 2.0 GB）
 - GPU 直通：`/dev/dxg` + nvidia-smi 可见 RTX 4060
+
+### 4.1.7 → 4.4.4 升级记录（2026-12-11）
+
+跨三个次版本（4.2 / 4.3 / 4.4）。**CLI 解析契约没有变化**（`parse --help` 的参数、产物语义与 4.1.7 一致，
+只是帮助表格排版变了：`inputs` 从 `<str>` 变成 `<list[str]>`、布尔开关标注 `<bool>`）。
+
+| 平台 | 升级命令（国内源） | 结果 |
+|---|---|---|
+| Windows | `uv pip install --python D:\MinerU\.venv\Scripts\python.exe --upgrade "mineru[full]==4.4.4" --index-url https://mirrors.cloud.tencent.com/pypi/simple --extra-index-url https://mirror.sjtu.edu.cn/pytorch-wheels/cu126` | 解析 167 包，装 57 / 卸 56 包；下载+准备约 30 s，安装 5.5 s |
+| WSL | `~/.local/bin/uv pip install --python /home/wsl1/MinerU/.venv/bin/python --upgrade "mineru[torch]==4.4.4" --default-index https://mirrors.cloud.tencent.com/pypi/simple` | 150 包，秒级完成；torch 未动 |
+
+- **镜像选择**：本次 4.4.4 只在**腾讯云** `mirrors.cloud.tencent.com/pypi/simple` 上就绪；tuna、USTC、
+  阿里云、华为云同期仍停在 4.4.3。镜像不存在目标版本时 uv 会报「no version」，先换镜像再排查拼写。
+- 关键依赖变化（Windows / WSL 共同）：`mineru 4.1.7 → 4.4.4`、`docvortex 0.6.14 → 0.8.7`、
+  `mineru-llama-cpp 0.2.0 → 0.2.3`、`mineru-vl-utils 2.0.8 → 2.0.10`、`transformers 5.22.1 → 5.27.0`、
+  `pypdf 6.21.4 → 7.2.0`、`pypdfium2 5.14.0 → 5.15.2`、`pillow 12.3.0 → 13.0.0`、`fastapi 0.162 → 0.167`、
+  `huggingface-hub 2.4.0 → 2.7.0`、`gradio 6.31 → 6.33`、`ray 2.60 → 2.61`、`regex 2026.9.29 → 2026.12.10`；
+  新增 `kernels 0.19.1`（4.4 起加载布局模型时用它关掉 Hub kernels 校验）。
+- WSL 另有 `onnxruntime 1.31.1 → 1.32.0`、`numpy 2.5.4 → 2.5.5`、`cuda-bindings 13.5.0 → 13.5.1`、
+  `cuda-pathfinder 1.8.5 → 1.9.1`、`filelock 4.2.9 → 4.5.0`、`certifi 2026.10.23 → 2026.11.20`。
+- torch 两侧都未动：Windows `2.12.1+cu126`、WSL `2.15.0+cu132`（`torch.cuda.is_available()=True`）。
+  这是刻意的：Windows 的 LMDeploy 0.18 turbomind 明确链 CUDA 12，换 torch 会连带换 CUDA 版本。
+- 4.2 → 4.4 的可见变化：表外行内公式改由 VLM 识别（失败回退 MFR）、脚注公式与页边区域归属修复、
+  嵌套/重叠区域与跨页表格改进、Tagged PDF 结构参与 flash 原生解析、空 ToUnicode 字符恢复；
+  4.3 起 flash 按逐页伪置信度回落布局模型并向小页面提高渲染分辨率；4.4.0 起**长图/超长页自动分页默认开启**
+  （`MINERU_LONG_PAGE_PAGINATION`、`MINERU_LONG_PAGE_MAX_HEIGHT_PX`，见下方「长页分页」）；
+  4.4.3/4.4.4 在 `txt` 模式遇到字体 Unicode 映射错误时对受影响片段重试 OCR，并修好代码块（含首行）缩进。
+- 服务侧（本技能不涉及）：`--task-timeout`（默认 3600 s）、Router `--worker-tier auto`、动态上游节点、
+  Doclib 持久化 Bearer token、模型文件清单与离线校验、URL 输入 SSRF 加固、OOXML/XLSX 资源限额。
+- 校验：`uv pip check` Windows 171 包 / WSL 150 包全部兼容；`models verify` 两侧全绿（`MinerU-4_models_torch`、
+  `MinerU2.5-Pro-2605-1.2B`（GGUF/LMDeploy 各按平台））；`hardware detect` 两侧均给出
+  `flash, basic, standard, advanced` 与 `cuda`。
+- 实测（Windows RTX 4060，含模型加载）：`basic` 单页 25.4 s、双页 16.4 s；`standard`（LMDeploy VLM）双页 17.1 s；
+  `flash` 双页 4.1 s；`zip` 1 页 4.0 s；2 文件批量 1 次调用正常。WSL：`standard` 双页 20.3 s、`flash` 单页 0.5 s。
+- 模型权重无变更：**不需要重新下载模型**（`MinerU-4_models_torch` 与 `MinerU2.5-Pro-2605-1.2B` 沿用）。
+- 备份：依赖清单 `requirements-4.4.4.lock`（两侧各自目录）；回滚按 `requirements-4.1.7.lock` 重装即可，
+  注意旧的 lock 里 `torch @ file:///D:/MinerU-verify4/wheels/...` 路径已不存在，回滚时先把 torch 换成
+  从 SJTU cu126 镜像装的 `torch==2.12.1+cu126` / `torchvision==0.27.1+cu126`。
+- 非致命告警照旧：Windows + LMDeploy 首次 warm-up 仍打印 `Warm-up for 8320 tokens failed with status 6`；
+  uv 在本机（D: 盘与硬链接条件不符）会提示 `Failed to hardlink files; falling back to full copy`，安装照常成功。
 
 ### 4.1.3 → 4.1.7 升级记录（2026-11-05）
 
@@ -128,8 +169,12 @@
 
 | 平台 | venv 备份 | 依赖清单 | 配置备份 |
 |---|---|---|---|
-| Windows | `D:\MinerU\.venv-4.0.10.bak`（回 4.0.10）<br>`D:\MinerU\.venv-3.4.5.bak`（回 3.4.5） | `requirements-4.0.10.lock` / `requirements-4.0.12.lock` / `requirements-4.1.3.lock` / `requirements-4.1.7.lock` | `D:\MinerU\_backup-3.4.5\{mineru.json,mineru.bat,pip-freeze-3.4.5.txt,...}` |
-| WSL | `~/MinerU/.venv-4.0.10.bak`<br>`~/MinerU/.venv-3.4.5.bak` | 同上（`requirements-4.1.7.lock` / `requirements-4.1.3.lock` 含 torch） | `~/MinerU/_backup-3.4.5/{mineru.json,mineru.sh,pip-freeze-3.4.5.txt,...}` |
+| Windows | `D:\MinerU\.venv-4.0.10.bak`（回 4.0.10）<br>`D:\MinerU\.venv-3.4.5.bak`（回 3.4.5） | `requirements-4.0.10.lock` / `requirements-4.0.12.lock` / `requirements-4.1.3.lock` / `requirements-4.1.7.lock` / `requirements-4.4.4.lock` | `D:\MinerU\_backup-3.4.5\{mineru.json,mineru.bat,pip-freeze-3.4.5.txt,...}` |
+| WSL | `~/MinerU/.venv-4.0.10.bak`<br>`~/MinerU/.venv-3.4.5.bak` | 同上（`requirements-4.4.4.lock` / `requirements-4.1.7.lock` / `requirements-4.1.3.lock` 含 torch） | `~/MinerU/_backup-3.4.5/{mineru.json,mineru.sh,pip-freeze-3.4.5.txt,...}` |
+
+> 4.1.3 之后的三次升级都只改依赖，没有留 venv 快照：回滚方式是「按 lock 重装」。Windows 的 lock 里 torch 是
+> `file:///D:/MinerU-verify4/wheels/...`（该目录已删），回滚前把两行 torch/torchvision 替换成
+> `torch==2.12.1+cu126` / `torchvision==0.27.1+cu126` 再从 SJTU 镜像安装，其余包可直接依赖 PyPI。
 
 **回滚到 4.0.10（Windows 示例）**：
 
@@ -187,7 +232,7 @@ scripts/deploy.sh --scan            # Linux / WSL
 scripts/deploy.sh --install --yes [--mineru-dir ~/MinerU] [--backend GPU|CPU|auto]
 ```
 
-4.1 流程：`uv venv`（Python 3.11–3.14，推荐 3.12）→ `mineru[full]==4.1.7`（Linux 用 `mineru[torch]`）→
+4.4 流程：`uv venv`（Python 3.11–3.14，推荐 3.12）→ `mineru[full]==4.4.4`（Linux 用 `mineru[torch]`）→
 GPU torch（Windows：cu126，优先 SJTU 镜像）→ 建 `cuda_stub` junction →
 写 `config.yaml` → `mineru-kit models download --tier standard --source modelscope` +
 `models verify` → 写 `mineru.bat`/`mineru-kit.bat`（或 `.sh`）与技能配置。
@@ -221,7 +266,8 @@ DACL 不可访问的目录；不带 `mode` 的 `os.mkdir(path)` 正常。
 
 ### 下载慢 / 卡住
 
-- **PyPI**：用腾讯镜像 `https://mirrors.cloud.tencent.com/pypi/simple`
+- **PyPI**：用腾讯镜像 `https://mirrors.cloud.tencent.com/pypi/simple`（同步最快；2026-12-11 装 4.4.4 时
+  tuna / USTC / 阿里云 / 华为云都还停在 4.4.3）
 - **torch CUDA wheel**：`download.pytorch.org` 实测 **0.1 MB/s**（国内），改用 SJTU 镜像
   `https://mirror.sjtu.edu.cn/pytorch-wheels/cu126` 实测 **15–28 MB/s**
 - **模型**：`--source modelscope`；HuggingFace 走 Xet 失败时设 `HF_HUB_DISABLE_XET=1`
@@ -236,9 +282,25 @@ DACL 不可访问的目录；不带 `mode` 的 `os.mkdir(path)` 正常。
 
 ### LMDeploy / CUDA 版本
 
-`lmdeploy 0.18.0`（4.1.3 / 4.1.7 装的都是这个版本）的 `_turbomind.cp312-win_amd64.pyd` 仍然链接 **CUDA 12** DLL
+`lmdeploy 0.18.0`（4.1.3 / 4.1.7 / 4.4.4 装的都是这个版本）的 `_turbomind.cp312-win_amd64.pyd` 仍然链接 **CUDA 12** DLL
 （`cudart64_12`、`cublas64_12`），因此 Windows 必须装 **cu126** 版 torch（不是 cu128/cu130），
 且 `CUDA_PATH` 要指向含这些 DLL 的 `torch\lib`（`cuda_stub` junction）。
+
+### 长页分页（4.4.0 默认开启）
+
+4.4.0 起超长 PDF 页面与网页长截图（含超高表格，按完整行边界）会在解析前自动切成接近常规比例的页：
+原生 PDF 走矢量切分并保留文字层，图片走位图切分。
+
+| 变量 | 取值 | 说明 |
+|---|---|---|
+| `MINERU_LONG_PAGE_PAGINATION` | `auto`（默认）/ `on` / `off` | `off`、`none`、`0`、`false` 等价关闭 |
+| `MINERU_LONG_PAGE_MAX_HEIGHT_PX` | 整数 ≥ 64（默认 `3400`） | 单页高度上限，调小切得更碎 |
+
+- CLI 上分页对产物无额外副作用（仍是单个 `.md` / `.zip`）；HTTP/Tasks 结果包会附带
+  `pagination/source.pdf` 与 `plan.json` 记录实际解析的 PDF 与源页映射。
+- `--pages` 仍按**原 PDF 页**选页（4.4.2 起按页范围解析也会检查原始 PDF），被切开的同一源页
+  可能产出多段内容，阅读时注意上下文可能来自相邻派生页。
+- 结构异常但可读的 PDF 会自动跳过分页继续解析（4.4.2）。
 
 ### LMDeploy warm-up 告警（非致命）
 
@@ -250,7 +312,7 @@ DACL 不可访问的目录；不带 `mode` 的 `os.mkdir(path)` 正常。
 
 原因：8 GB 显存不足以容纳默认的 8320-token warm-up 配置，LMDeploy 放弃该预热档位。
 
-处理：**无需处理**——4.1.7 实测随后仍用 lmdeploy 引擎正常解析并产出（退出码 0）。
+处理：**无需处理**——4.1.7 与 4.4.4 实测随后仍用 lmdeploy 引擎正常解析并产出（退出码 0）。
 只有真的报 OOM 或 `no_engine` 时才降档到 `-Tier basic`。
 
 ### onnxruntime：CPU / GPU / DirectML 三个发行包不能共存
@@ -289,6 +351,13 @@ $env:MINERU_TABLE_DEVICE = 'cpu'           # 表格模型强制 CPU
 
 | 平台 | 档位 | 用例 | 耗时 |
 |---|---|---|---|
+| Windows | basic | 1 页测试 PDF（4.4.4，含模型加载） | 25.4 s |
+| Windows | basic | 2 页真题 PDF，`--pages 1-2`（4.4.4） | 16.4 s |
+| Windows | standard | 同上（4.4.4，LMDeploy VLM） | 17.1 s |
+| Windows | flash | 同上（4.4.4） | 4.1 s |
+| Windows | zip | 1 页测试 PDF（4.4.4） | 4.0 s |
+| WSL | standard | 2 页真题 PDF（4.4.4，llama.cpp） | 20.3 s |
+| WSL | flash | 1 页测试 PDF（4.4.4） | 0.5 s |
 | Windows | basic | 2 页真题 PDF（4.1.7，含模型加载） | 19 s |
 | Windows | standard | 同上（4.1.7，VLM） | 25 s |
 | WSL | basic | 2 页真题 PDF（4.1.7，含冷启动） | 15–25 s |
@@ -303,7 +372,9 @@ $env:MINERU_TABLE_DEVICE = 'cpu'           # 表格模型强制 CPU
 | WSL | basic | `Homework9.pdf`（3 页数学，4.0.12） | 产出 3.6 KB / 186 行可读 LaTeX |
 | WSL | flash | `Homework9.pdf`（3 页数学，4.0.12） | 产出 573 KB（整页图片 base64，公式不可检索） |
 
-> 结论：**文本型 PDF 用 `basic`，不要用 `flash`**。`flash` 对公式页面会退化成整页图片内联。
+> 结论：**文本型 PDF 用 `basic`，不要用 `flash`**。`flash` 对公式页面会退化成整页图片内联——
+> 4.4.4 实测同一份真题 PDF 前 2 页：`flash` 28 KB / 19 行（不可检索），`basic` 与 `standard` 均
+> 0.6 KB / 17 行且公式为可读 LaTeX。4.3 起 flash 会按逐页伪置信度回落布局模型，但不会改回文本层提取。
 
 ## 七、常用命令速查
 
@@ -327,4 +398,8 @@ mineru-kit parse doc.docx -o ./out --tier flash --format zip
 # 查看/校验模型
 mineru-kit models show
 mineru-kit models verify --tier standard
+
+# 4.4.0 起的长页分页开关（默认 auto）：关闭 / 调低单页高度上限
+MINERU_LONG_PAGE_PAGINATION=off mineru-kit parse doc.pdf -o doc.md --tier basic
+MINERU_LONG_PAGE_MAX_HEIGHT_PX=2000 mineru-kit parse long.png -o long.md --tier flash
 ```

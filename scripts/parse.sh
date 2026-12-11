@@ -2,7 +2,7 @@
 # MinerU parsing wrapper for Linux/WSL/macOS: cache, batch, cleanup, validation
 # Bash port of parse.ps1 (MinerU 4.1) — identical CLI semantics and output markers.
 #
-# MinerU 4.1 CLI (verified against 4.1.7 `mineru-kit parse --help`; identical to 4.1.3 / 4.0.12):
+# MinerU 4.4 CLI (verified against 4.4.4 `mineru-kit parse --help`; arguments identical to 4.1.7 / 4.1.3 / 4.0.12; 4.4 only reformats the help table and accepts multiple inputs as <list[str]>):
 #   mineru-kit parse <inputs...> -o <path> [--tier flash|basic|standard|advanced]
 #                                  [--pages '1-5,8,r3-r1'|all] [--format markdown|middle_json|zip]
 #                                  [--ocr-mode auto|txt|ocr] [--disable-image-analysis] [-v]
